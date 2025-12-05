@@ -1,58 +1,77 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-class AuthService {
-  // 1. Membuat objek _auth untuk mengakses layanan autentikasi Firebase
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+// ==========================================================
+// MODEL ITEM
+// ==========================================================
+class Item {
+  final String id;
+  final String name;
+  final int point;
 
-  // 2. Membuat objek _googleSignIn untuk berinteraksi ke server Google
-  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  Item({
+    required this.id,
+    required this.name,
+    required this.point,
+  });
 
-  // Fungsi login yang bersifat 'Future' karena prosesnya butuh waktu (asynchronous).
-  // Mengembalikan objek User jika berhasil, atau null jika gagal.
-  Future<User?> signInWithGoogle() async {
-    try {
-      // 3. Menginisialisasi sistem login Google sebelum digunakan
-      await _googleSignIn.initialize();
+  // Konversi DocumentSnapshot -> Item
+  factory Item.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>?;
 
-      // 4. Membuka jendela (pop-up) login Google dan menunggu siswa memilih akun.
-      // Jika user menutup jendela/batal, baris ini akan melempar error (masuk ke catch).
-      final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
-
-      // 5. Mengambil token keamanan (ID Token & Access Token) dari akun Google yang dipilih tadi.
-      // Token ini ibarat KTP yang membuktikan akun tersebut asli.
-      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
-
-      // 6. Membuat "Surat Jalan" (Credential) untuk diserahkan ke Firebase.
-      // Kita menukar token dari Google menjadi format yang dimengerti oleh Firebase.
-      final AuthCredential credential = GoogleAuthProvider.credential(
-        idToken: googleAuth.idToken,
-      );
-
-      // 7. Proses Login Final: Menyerahkan credential ke Firebase.
-      // Firebase akan memverifikasi, lalu membuat sesi login di aplikasi kita.
-      final UserCredential userCredential = await _auth.signInWithCredential(credential);
-
-      // Jika sukses sampai sini, kembalikan data User (nama, email, foto, uid) ke pemanggil fungsi.
-      return userCredential.user;
-
-    } on FirebaseAuthException catch (e) {
-      // Menangkap error spesifik dari Firebase (Contoh: Koneksi internet putus, atau konfigurasi SHA-1 salah).
-      print("Firebase Auth Error: ${e.message}");
-      return null; // Kembalikan null karena login gagal.
-    } catch (e) {
-      // Menangkap error umum, termasuk jika menekan tombol 'Back' atau batal memilih akun.
-      print("Google Sign-In Error / Cancelled: $e");
-      return null; // Kembalikan null karena login gagal.
+    if (data == null) {
+      throw StateError('Data dokumen kosong!');
     }
+
+    return Item(
+      id: doc.id,
+      name: data['name'] as String? ?? "No Name",
+      point: (data['point'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+// ==========================================================
+// FIRESTORE SERVICE (CRUD LENGKAP)
+// ==========================================================
+class FirestoreService {
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  // ======================================================
+  // METHOD READ (Real-time Stream)
+  // ======================================================
+  Stream<List<Item>> getItems() {
+    return _db
+        .collection('user_items')
+        .snapshots()
+        .map((snapshots) =>
+        snapshots.docs.map((doc) => Item.fromFirestore(doc)).toList());
   }
 
-  // Fungsi untuk Logout (Keluar Akun)
-  Future<void> signOut() async {
-    // Memutuskan koneksi dengan Google agar saat login lagi, bisa memilih akun berbeda.
-    await _googleSignIn.disconnect();
+  // ======================================================
+  // METHOD CREATE (Tambah data)
+  // ======================================================
+  Future<DocumentReference<Map<String, dynamic>>> addItem(
+      String name, int point) {
+    return _db.collection('user_items').add({
+      'name': name,
+      'point': point,
+    });
+  }
 
-    // Menghapus sesi login dari Firebase Auth di aplikasi.
-    await _auth.signOut();
+  // ======================================================
+  // METHOD UPDATE (Edit data)
+  // ======================================================
+  Future<void> updateItem(String id, String name, int point) {
+    return _db.collection('user_items').doc(id).update({
+      'name': name,
+      'point': point,
+    });
+  }
+
+  // ======================================================
+  // METHOD DELETE (Hapus data)
+  // ======================================================
+  Future<void> deleteItem(String id) {
+    return _db.collection('user_items').doc(id).delete();
   }
 }

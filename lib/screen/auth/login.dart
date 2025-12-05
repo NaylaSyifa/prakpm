@@ -165,3 +165,9 @@ class LoginScreen extends StatelessWidget {
     );
   }
 }
+
+class AuthService {
+  Future signInWithGoogle() async {}
+
+  Future<void> signOut() async {}
+}
